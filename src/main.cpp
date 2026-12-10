@@ -1,9 +1,11 @@
 #include "warpforge/memory_model.hpp"
+#include "warpforge/shared_memory.hpp"
 
 #include <charconv>
 #include <cstdint>
 #include <iostream>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -19,52 +21,83 @@ std::size_t parse_size(std::string_view text, const char* name) {
     return value;
 }
 
-void usage() {
-    std::cerr << "Usage: warpforge analyze --lanes N --width BYTES --stride BYTES [--sector BYTES]\n";
+struct Options {
+    std::size_t lanes{32};
+    std::size_t width{4};
+    std::size_t stride{4};
+    std::size_t sector{32};
+    std::size_t banks{32};
+};
+
+Options parse_options(int argc, char** argv) {
+    Options options;
+    for (int i = 2; i < argc; ++i) {
+        const std::string_view key(argv[i]);
+        if (i + 1 >= argc) throw std::invalid_argument("missing value for " + std::string(key));
+        const std::string_view value(argv[++i]);
+        if (key == "--lanes") options.lanes = parse_size(value, "lane count");
+        else if (key == "--width") options.width = parse_size(value, "access width");
+        else if (key == "--stride") options.stride = parse_size(value, "stride");
+        else if (key == "--sector") options.sector = parse_size(value, "sector size");
+        else if (key == "--banks") options.banks = parse_size(value, "bank count");
+        else throw std::invalid_argument("unknown option: " + std::string(key));
+    }
+    if (options.lanes > 1024) throw std::invalid_argument("lane count must not exceed 1024");
+    if (options.lanes - 1 > static_cast<std::size_t>(-1) / options.stride) {
+        throw std::overflow_error("address generation overflow");
+    }
+    return options;
+}
+
+void print_usage() {
+    std::cerr << "Usage:\n"
+              << "  warpforge analyze --lanes N --width BYTES --stride BYTES [--sector BYTES]\n"
+              << "  warpforge analyze-shared --lanes N --stride WORDS [--banks N]\n";
+}
+
+std::vector<std::uint64_t> make_addresses(std::size_t lanes, std::size_t stride) {
+    std::vector<std::uint64_t> addresses(lanes);
+    for (std::size_t lane = 0; lane < lanes; ++lane) {
+        addresses[lane] = static_cast<std::uint64_t>(lane * stride);
+    }
+    return addresses;
 }
 
 } // namespace
 
 int main(int argc, char** argv) {
     try {
-        if (argc < 2 || std::string_view(argv[1]) != "analyze") {
-            usage();
+        if (argc < 2) {
+            print_usage();
             return 2;
         }
+        const std::string_view command(argv[1]);
+        const auto options = parse_options(argc, argv);
+        const auto addresses = make_addresses(options.lanes, options.stride);
+        std::unique_ptr<bool[]> active(new bool[options.lanes]);
+        for (std::size_t lane = 0; lane < options.lanes; ++lane) active[lane] = true;
+        const std::span<const bool> mask(active.get(), options.lanes);
 
-        std::size_t lanes = 32;
-        std::size_t width = 4;
-        std::size_t stride = 4;
-        std::size_t sector = 32;
-        for (int i = 2; i < argc; ++i) {
-            const std::string_view key(argv[i]);
-            if (i + 1 >= argc) throw std::invalid_argument("missing value for " + std::string(key));
-            const std::string_view value(argv[++i]);
-            if (key == "--lanes") lanes = parse_size(value, "lane count");
-            else if (key == "--width") width = parse_size(value, "access width");
-            else if (key == "--stride") stride = parse_size(value, "stride");
-            else if (key == "--sector") sector = parse_size(value, "sector size");
-            else throw std::invalid_argument("unknown option: " + std::string(key));
+        if (command == "analyze") {
+            const auto metrics = warpforge::analyze_warp_access(
+                addresses, mask, options.width, options.sector);
+            std::cout << "{\"analysis\":\"global-memory\",\"active_lanes\":" << metrics.active_lanes
+                      << ",\"requested_bytes\":" << metrics.requested_bytes
+                      << ",\"unique_requested_bytes\":" << metrics.unique_requested_bytes
+                      << ",\"sectors_touched\":" << metrics.sectors_touched
+                      << ",\"transferred_bytes\":" << metrics.transferred_bytes
+                      << ",\"transaction_efficiency\":" << metrics.transaction_efficiency << "}\n";
+        } else if (command == "analyze-shared") {
+            const auto metrics = warpforge::analyze_shared_memory_access(addresses, mask, options.banks);
+            std::cout << "{\"analysis\":\"shared-memory\",\"active_lanes\":" << metrics.active_lanes
+                      << ",\"unique_words\":" << metrics.unique_words
+                      << ",\"banks_used\":" << metrics.banks_used
+                      << ",\"max_conflict_degree\":" << metrics.max_conflict_degree
+                      << ",\"total_bank_conflicts\":" << metrics.total_bank_conflicts << "}\n";
+        } else {
+            print_usage();
+            return 2;
         }
-        if (lanes > 1024) throw std::invalid_argument("lane count must not exceed 1024");
-        if (lanes > static_cast<std::size_t>(-1) / stride) throw std::overflow_error("address generation overflow");
-
-        std::vector<std::uint64_t> addresses(lanes);
-        // Use a real bool array: vector<bool> is bit-packed and cannot form span<const bool>.
-        std::unique_ptr<bool[]> active(new bool[lanes]);
-        for (std::size_t lane = 0; lane < lanes; ++lane) {
-            addresses[lane] = static_cast<std::uint64_t>(lane * stride);
-            active[lane] = true;
-        }
-        const auto metrics = warpforge::analyze_warp_access(
-            addresses, std::span<const bool>(active.get(), lanes), width, sector);
-
-        std::cout << "{\"active_lanes\":" << metrics.active_lanes
-                  << ",\"requested_bytes\":" << metrics.requested_bytes
-                  << ",\"unique_requested_bytes\":" << metrics.unique_requested_bytes
-                  << ",\"sectors_touched\":" << metrics.sectors_touched
-                  << ",\"transferred_bytes\":" << metrics.transferred_bytes
-                  << ",\"transaction_efficiency\":" << metrics.transaction_efficiency << "}\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "warpforge: " << error.what() << '\n';

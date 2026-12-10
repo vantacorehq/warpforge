@@ -23,9 +23,22 @@ jobs:
         run: cmake --build build --config Release --parallel
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
-      - name: CLI smoke test (Unix)
+      - name: Global-memory CLI smoke test (Unix)
         if: runner.os != 'Windows'
-        run: ./build/warpforge analyze --lanes 32 --width 4 --stride 4
-      - name: CLI smoke test (Windows)
+        run: |
+          ./build/warpforge analyze --lanes 32 --width 4 --stride 4
+      - name: Shared-memory CLI smoke test (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          output="$(./build/warpforge analyze-shared --lanes 32 --stride 32)"
+          echo "$output"
+          echo "$output" | grep -q '"max_conflict_degree":32'
+      - name: CLI smoke tests (Windows)
         if: runner.os == 'Windows'
-        run: .\build\Release\warpforge.exe analyze --lanes 32 --width 4 --stride 4
+        shell: pwsh
+        run: |
+          $global = .\build\Release\warpforge.exe analyze --lanes 32 --width 4 --stride 4
+          $shared = .\build\Release\warpforge.exe analyze-shared --lanes 32 --stride 32
+          Write-Output $global
+          Write-Output $shared
+          if ($shared -notmatch '"max_conflict_degree":32') { throw "Shared-memory conflict model smoke test failed" }

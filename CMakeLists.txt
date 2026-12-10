@@ -24,6 +24,10 @@ if(WARPFORGE_BUILD_TESTS)
     add_executable(memory_model_test tests/memory_model_test.cpp)
     target_link_libraries(memory_model_test PRIVATE warpforge_core)
     add_test(NAME memory_model COMMAND memory_model_test)
+
+    add_executable(shared_memory_test tests/shared_memory_test.cpp)
+    target_link_libraries(shared_memory_test PRIVATE warpforge_core)
+    add_test(NAME shared_memory COMMAND shared_memory_test)
 endif()
 
 if(WARPFORGE_ENABLE_CUDA)

@@ -2,16 +2,34 @@
 
 **CUDA C++ memory-access analysis and kernel benchmarking.**
 
-Warpforge combines a portable warp-transaction model with executable CUDA microbenchmarks. It quantifies how lane address patterns map to memory sectors, then measures real kernel latency and effective bandwidth on an available NVIDIA GPU.
+Warpforge combines portable warp-level memory models with executable CUDA microbenchmarks. It quantifies how lane address patterns map to global-memory sectors and shared-memory banks, then measures real kernel latency and effective bandwidth on an available NVIDIA GPU.
 
-## Capabilities
+## Analysis engines
 
-- Model active-lane loads against fixed-size memory sectors.
-- Report lane-requested bytes, unique byte coverage, sectors touched, transferred bytes, and sector utilization.
-- Compare coalesced, broadcast, and strided access patterns from a command-line interface.
-- Build CUDA copy and strided-gather kernels when the CUDA compiler and toolkit are available.
-- Validate benchmark output against a host reference before reporting measurements.
-- Run the portable analysis core and tests without CUDA hardware or a CUDA toolkit.
+### Global-memory sector model
+
+Models one warp memory instruction and reports active lanes, lane-requested bytes, unique byte coverage, sectors touched, modeled transferred bytes, and sector utilization.
+
+```sh
+warpforge analyze --lanes 32 --width 4 --stride 4 --sector 32
+warpforge analyze --lanes 32 --width 4 --stride 32 --sector 32
+```
+
+The first pattern models contiguous 4-byte lane accesses. The second models a 32-byte stride. The model treats each lane access as a byte range and correctly accounts for unaligned accesses crossing sector boundaries.
+
+### Shared-memory bank model
+
+Models one 32-bit word access per active lane. Equal word addresses are broadcasts; distinct words mapping to the same bank are conflicts.
+
+```sh
+warpforge analyze-shared --lanes 32 --stride 1 --banks 32
+warpforge analyze-shared --lanes 32 --stride 2 --banks 32
+warpforge analyze-shared --lanes 32 --stride 32 --banks 32
+```
+
+The output reports banks used, maximum conflict degree, and total excess bank accesses. The default 32-bank model uses the common 32-bit word addressing convention; hardware behavior can vary with architecture and access width.
+
+Both commands emit one JSON object to stdout for scripting.
 
 ## Build
 
@@ -23,7 +41,7 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
-To include the CUDA benchmark, use a CUDA-enabled developer environment and leave `WARPFORGE_ENABLE_CUDA` enabled:
+To include CUDA benchmarks, use a CUDA-enabled environment and leave `WARPFORGE_ENABLE_CUDA` enabled:
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -33,31 +51,17 @@ cmake --build build --parallel
 
 CMake adds the CUDA target only when it detects a CUDA compiler and the CUDA Toolkit.
 
-## Analyze a warp access pattern
+## CUDA benchmark
 
-```sh
-./build/warpforge analyze --lanes 32 --width 4 --stride 4 --sector 32
-./build/warpforge analyze --lanes 32 --width 4 --stride 32 --sector 32
-```
+`warpforge_cuda_bench [element_count]` runs validated copy and 8x-strided gather kernels. It emits one JSON record per kernel to stdout and device metadata to stderr. Effective bandwidth counts logical bytes read and written by each operation. Results are measurements for the current device and run configuration, not portable performance claims.
 
-The first pattern models contiguous 4-byte lane accesses. The second models a 32-byte stride. Output is one JSON object suitable for scripting:
+## Layout
 
-```json
-{"active_lanes":32,"requested_bytes":128,"unique_requested_bytes":128,"sectors_touched":4,"transferred_bytes":128,"transaction_efficiency":1}
-```
-
-`requested_bytes` counts every active lane request, including duplicate addresses. `unique_requested_bytes` is the union of requested byte ranges. `transaction_efficiency` is that unique byte coverage divided by modeled transferred bytes. This is a sector-utilization model, not a substitute for hardware-counter measurements; actual transactions depend on GPU architecture, cache policy, instruction width, and memory path.
-
-## CUDA benchmark output
-
-`warpforge_cuda_bench [element_count]` runs validated copy and 8x-strided gather kernels. It emits one JSON record per kernel to stdout and device metadata to stderr. Effective bandwidth counts the logical bytes read and written by each benchmark operation. Results are measurements for the current device and run configuration, not portable performance claims.
-
-## Project layout
-
-- `include/warpforge/memory_model.hpp` — portable sector accounting model.
-- `src/main.cpp` — command-line analysis interface.
+- `include/warpforge/memory_model.hpp` — global-memory sector accounting.
+- `include/warpforge/shared_memory.hpp` — shared-memory bank-conflict model.
+- `src/main.cpp` — JSON command-line interface.
 - `cuda/benchmark.cu` — CUDA kernels, event timing, and output validation.
-- `tests/memory_model_test.cpp` — coalescing, striding, broadcast, partial-warp, boundary, and invalid-input tests.
+- `tests/` — deterministic global-memory and shared-memory model tests.
 
 ## License
 
