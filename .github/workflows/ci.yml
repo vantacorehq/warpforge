@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  portable-core:
+    name: Portable core (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DWARPFORGE_ENABLE_CUDA=OFF -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: CLI smoke test (Unix)
+        if: runner.os != 'Windows'
+        run: ./build/warpforge analyze --lanes 32 --width 4 --stride 4
+      - name: CLI smoke test (Windows)
+        if: runner.os == 'Windows'
+        run: .\build\Release\warpforge.exe analyze --lanes 32 --width 4 --stride 4

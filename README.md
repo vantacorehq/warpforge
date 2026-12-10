@@ -7,10 +7,10 @@ Warpforge combines a portable warp-transaction model with executable CUDA microb
 ## Capabilities
 
 - Model active-lane loads against fixed-size memory sectors.
-- Report requested bytes, sectors touched, transferred bytes, and transaction efficiency.
-- Compare coalesced and strided access patterns from a small command-line interface.
-- Build CUDA copy and strided-gather kernels when `nvcc` is available.
-- Validate every benchmark output against a host reference before reporting measurements.
+- Report lane-requested bytes, unique byte coverage, sectors touched, transferred bytes, and sector utilization.
+- Compare coalesced, broadcast, and strided access patterns from a command-line interface.
+- Build CUDA copy and strided-gather kernels when the CUDA compiler and toolkit are available.
+- Validate benchmark output against a host reference before reporting measurements.
 - Run the portable analysis core and tests without CUDA hardware or a CUDA toolkit.
 
 ## Build
@@ -31,7 +31,7 @@ cmake --build build --parallel
 ./build/warpforge_cuda_bench
 ```
 
-The CUDA target is added only when CMake detects a CUDA compiler and the CUDA Toolkit.
+CMake adds the CUDA target only when it detects a CUDA compiler and the CUDA Toolkit.
 
 ## Analyze a warp access pattern
 
@@ -43,21 +43,21 @@ The CUDA target is added only when CMake detects a CUDA compiler and the CUDA To
 The first pattern models contiguous 4-byte lane accesses. The second models a 32-byte stride. Output is one JSON object suitable for scripting:
 
 ```json
-{"active_lanes":32,"requested_bytes":128,"sectors_touched":4,"transferred_bytes":128,"transaction_efficiency":1}
+{"active_lanes":32,"requested_bytes":128,"unique_requested_bytes":128,"sectors_touched":4,"transferred_bytes":128,"transaction_efficiency":1}
 ```
 
-`transaction_efficiency` is requested bytes divided by modeled transferred bytes. This is a sector-utilization model, not a substitute for hardware-counter measurements; actual transactions depend on GPU architecture, cache policy, instruction width, and memory path.
+`requested_bytes` counts every active lane request, including duplicate addresses. `unique_requested_bytes` is the union of requested byte ranges. `transaction_efficiency` is that unique byte coverage divided by modeled transferred bytes. This is a sector-utilization model, not a substitute for hardware-counter measurements; actual transactions depend on GPU architecture, cache policy, instruction width, and memory path.
 
 ## CUDA benchmark output
 
-`warpforge_cuda_bench [element_count]` runs validated copy and 8x-strided gather kernels. It emits one JSON record per kernel to stdout and device metadata to stderr. Effective bandwidth counts the bytes read and written by the benchmark operation. Results are measurements for the current device and run configuration, not portable performance claims.
+`warpforge_cuda_bench [element_count]` runs validated copy and 8x-strided gather kernels. It emits one JSON record per kernel to stdout and device metadata to stderr. Effective bandwidth counts the logical bytes read and written by each benchmark operation. Results are measurements for the current device and run configuration, not portable performance claims.
 
 ## Project layout
 
 - `include/warpforge/memory_model.hpp` — portable sector accounting model.
 - `src/main.cpp` — command-line analysis interface.
 - `cuda/benchmark.cu` — CUDA kernels, event timing, and output validation.
-- `tests/memory_model_test.cpp` — coalescing, striding, partial-warp, boundary, and invalid-input tests.
+- `tests/memory_model_test.cpp` — coalescing, striding, broadcast, partial-warp, boundary, and invalid-input tests.
 
 ## License
 

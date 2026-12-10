@@ -1,0 +1,12 @@
+/build/
+/cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+*.obj
+*.o
+*.a
+*.lib
+*.exe
+*.pdb

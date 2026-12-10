@@ -1,0 +1,72 @@
+#include "warpforge/memory_model.hpp"
+
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <iostream>
+#include <stdexcept>
+
+using warpforge::analyze_warp_access;
+
+void require(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
+int main() {
+    std::array<std::uint64_t, 32> contiguous{};
+    std::array<bool, 32> active{};
+    for (std::size_t lane = 0; lane < 32; ++lane) {
+        contiguous[lane] = lane * 4;
+        active[lane] = true;
+    }
+    const auto coalesced = analyze_warp_access(contiguous, active, 4, 32);
+    require(coalesced.active_lanes == 32, "coalesced active lane count");
+    require(coalesced.requested_bytes == 128, "coalesced requested bytes");
+    require(coalesced.unique_requested_bytes == 128, "coalesced unique bytes");
+    require(coalesced.sectors_touched == 4, "coalesced sector count");
+    require(coalesced.transferred_bytes == 128, "coalesced transferred bytes");
+    require(std::abs(coalesced.transaction_efficiency - 1.0) < 1e-12, "coalesced efficiency");
+
+    for (std::size_t lane = 0; lane < 32; ++lane) contiguous[lane] = lane * 32;
+    const auto strided = analyze_warp_access(contiguous, active, 4, 32);
+    require(strided.unique_requested_bytes == 128, "strided unique bytes");
+    require(strided.sectors_touched == 32, "strided sector count");
+    require(strided.transferred_bytes == 1024, "strided transferred bytes");
+    require(std::abs(strided.transaction_efficiency - 0.125) < 1e-12, "strided efficiency");
+
+    active.fill(false);
+    active[0] = true;
+    active[7] = true;
+    contiguous[0] = 30;
+    contiguous[7] = 64;
+    const auto partial = analyze_warp_access(contiguous, active, 4, 32);
+    require(partial.active_lanes == 2, "partial active lane count");
+    require(partial.requested_bytes == 8, "partial requested bytes");
+    require(partial.sectors_touched == 3, "cross-sector access accounting");
+    require(partial.transferred_bytes == 96, "partial transferred bytes");
+
+    std::array<std::uint64_t, 32> broadcast_addresses{};
+    std::array<bool, 32> broadcast_active{};
+    broadcast_active.fill(true);
+    const auto broadcast = analyze_warp_access(broadcast_addresses, broadcast_active, 4, 32);
+    require(broadcast.requested_bytes == 128, "broadcast requested bytes");
+    require(broadcast.unique_requested_bytes == 4, "broadcast unique bytes");
+    require(broadcast.sectors_touched == 1, "broadcast sector count");
+    require(std::abs(broadcast.transaction_efficiency - 0.125) < 1e-12, "broadcast sector utilization");
+
+    bool rejected = false;
+    try {
+        (void)analyze_warp_access(contiguous, active, 0, 32);
+    } catch (const std::invalid_argument&) { rejected = true; }
+    require(rejected, "zero access width must be rejected");
+
+    rejected = false;
+    std::array<bool, 1> one_active{true};
+    std::array<std::uint64_t, 1> near_max{UINT64_MAX - 1};
+    try {
+        (void)analyze_warp_access(near_max, one_active, 4, 32);
+    } catch (const std::overflow_error&) { rejected = true; }
+    require(rejected, "overflowing lane range must be rejected");
+
+    std::cout << "memory model tests passed\n";
+}
