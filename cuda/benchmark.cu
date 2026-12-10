@@ -1,6 +1,8 @@
 #include <cuda_runtime.h>
 
 #include <cstddef>
+#include <cmath>
+#include <limits>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -28,9 +30,12 @@ __global__ void strided_gather_kernel(const float* input, float* output,
 struct DeviceBuffer {
     float* pointer{};
     explicit DeviceBuffer(std::size_t count) {
+        if (count > std::numeric_limits<std::size_t>::max() / sizeof(float)) {
+            throw std::overflow_error("device buffer size overflow");
+        }
         check(cudaMalloc(reinterpret_cast<void**>(&pointer), count * sizeof(float)), "cudaMalloc");
     }
-    ~DeviceBuffer() { if (pointer) cudaFree(pointer); }
+    ~DeviceBuffer() noexcept { if (pointer) (void)cudaFree(pointer); }
     DeviceBuffer(const DeviceBuffer&) = delete;
     DeviceBuffer& operator=(const DeviceBuffer&) = delete;
 };
@@ -39,9 +44,18 @@ struct EventPair {
     cudaEvent_t start{}, stop{};
     EventPair() {
         check(cudaEventCreate(&start), "cudaEventCreate(start)");
-        check(cudaEventCreate(&stop), "cudaEventCreate(stop)");
+        try {
+            check(cudaEventCreate(&stop), "cudaEventCreate(stop)");
+        } catch (...) {
+            (void)cudaEventDestroy(start);
+            start = nullptr;
+            throw;
+        }
     }
-    ~EventPair() { cudaEventDestroy(start); cudaEventDestroy(stop); }
+    ~EventPair() noexcept {
+        if (start) (void)cudaEventDestroy(start);
+        if (stop) (void)cudaEventDestroy(stop);
+    }
 };
 
 template <typename Launch>
@@ -67,6 +81,9 @@ void validate(const std::vector<float>& actual, const std::vector<float>& expect
 }
 
 void report(const char* name, double milliseconds, std::size_t bytes) {
+    if (!std::isfinite(milliseconds) || milliseconds <= 0.0) {
+        throw std::runtime_error("CUDA event timer returned a non-positive or non-finite duration");
+    }
     const double seconds = milliseconds / 1000.0;
     const double gib_per_second = static_cast<double>(bytes) / seconds / (1024.0 * 1024.0 * 1024.0);
     std::cout << "{\"kernel\":\"" << name << "\",\"milliseconds\":"
