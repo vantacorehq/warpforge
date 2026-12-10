@@ -26,7 +26,11 @@ jobs:
       - name: Global-memory CLI smoke test (Unix)
         if: runner.os != 'Windows'
         run: |
-          ./build/warpforge analyze --lanes 32 --width 4 --stride 4
+          output="$(./build/warpforge analyze --lanes 32 --active-lanes 7 --width 4 --stride 4)"
+          echo "$output"
+          echo "$output" | grep -q '"active_lanes":7'
+          empty="$(./build/warpforge analyze --lanes 32 --active-lanes 0 --width 4 --stride 4)"
+          echo "$empty" | grep -q '"active_lanes":0'
       - name: Shared-memory CLI smoke test (Unix)
         if: runner.os != 'Windows'
         run: |
@@ -43,12 +47,16 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $global = .\build\Release\warpforge.exe analyze --lanes 32 --width 4 --stride 4
+          $global = .\build\Release\warpforge.exe analyze --lanes 32 --active-lanes 7 --width 4 --stride 4
+          $empty = .\build\Release\warpforge.exe analyze --lanes 32 --active-lanes 0 --width 4 --stride 4
           $shared = .\build\Release\warpforge.exe analyze-shared --lanes 32 --stride 32
           $divergence = .\build\Release\warpforge.exe analyze-divergence --lanes 32 --stride 16
           Write-Output $global
+          Write-Output $empty
           Write-Output $shared
           Write-Output $divergence
+          if ($global -notmatch '"active_lanes":7') { throw "Partial-warp CLI smoke test failed" }
+          if ($empty -notmatch '"active_lanes":0') { throw "Empty-warp CLI smoke test failed" }
           if ($shared -notmatch '"max_conflict_degree":32') { throw "Shared-memory conflict model smoke test failed" }
           if ($divergence -notmatch '"distinct_paths":2') { throw "Divergence model smoke test failed" }
 

@@ -13,6 +13,7 @@ Models one warp memory instruction and reports active lanes, lane-requested byte
 ```sh
 warpforge analyze --lanes 32 --width 4 --stride 4 --sector 32
 warpforge analyze --lanes 32 --width 4 --stride 32 --sector 32
+warpforge analyze --lanes 32 --active-lanes 7 --width 4 --stride 4
 ```
 
 Addresses are byte addresses. Each active lane performs one access of the selected width. Unaligned accesses crossing sector boundaries are counted in every sector they touch.
@@ -40,6 +41,8 @@ warpforge analyze-divergence --lanes 32 --stride 1
 ```
 
 Here, `--stride` is the number of consecutive lanes assigned to each synthetic path. The output reports distinct paths, maximum lanes on one path, and path execution efficiency. This is a structural lane-utilization model, not a cycle-accurate prediction of compiler-generated control flow or GPU execution time.
+
+`--active-lanes` limits the enabled lanes from lane zero upward and accepts values from zero through `--lanes`. This models partial and empty warps without changing the address or path pattern.
 
 All analysis commands emit one JSON object to stdout.
 
