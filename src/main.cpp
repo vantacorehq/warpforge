@@ -1,3 +1,4 @@
+#include "warpforge/divergence.hpp"
 #include "warpforge/memory_model.hpp"
 #include "warpforge/shared_memory.hpp"
 
@@ -52,7 +53,8 @@ Options parse_options(int argc, char** argv) {
 void print_usage() {
     std::cerr << "Usage:\n"
               << "  warpforge analyze --lanes N --width BYTES --stride BYTES [--sector BYTES]\n"
-              << "  warpforge analyze-shared --lanes N --stride WORDS [--banks N]\n";
+              << "  warpforge analyze-shared --lanes N --stride WORDS [--banks N]\n"
+              << "  warpforge analyze-divergence --lanes N --stride LANES_PER_PATH\n";
 }
 
 std::vector<std::uint64_t> make_addresses(std::size_t lanes, std::size_t stride) {
@@ -94,6 +96,17 @@ int main(int argc, char** argv) {
                       << ",\"banks_used\":" << metrics.banks_used
                       << ",\"max_conflict_degree\":" << metrics.max_conflict_degree
                       << ",\"total_bank_conflicts\":" << metrics.total_bank_conflicts << "}\n";
+        } else if (command == "analyze-divergence") {
+            std::vector<std::uint64_t> paths(options.lanes);
+            for (std::size_t lane = 0; lane < options.lanes; ++lane) {
+                paths[lane] = static_cast<std::uint64_t>(lane / options.stride);
+            }
+            const auto metrics = warpforge::analyze_warp_divergence(paths, mask);
+            std::cout << "{\"analysis\":\"warp-divergence\",\"total_lanes\":" << metrics.total_lanes
+                      << ",\"active_lanes\":" << metrics.active_lanes
+                      << ",\"distinct_paths\":" << metrics.distinct_paths
+                      << ",\"max_path_lanes\":" << metrics.max_path_lanes
+                      << ",\"path_execution_efficiency\":" << metrics.path_execution_efficiency << "}\n";
         } else {
             print_usage();
             return 2;
