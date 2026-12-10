@@ -68,5 +68,25 @@ int main() {
     } catch (const std::overflow_error&) { rejected = true; }
     require(rejected, "overflowing lane range must be rejected");
 
-    std::cout << "memory model tests passed\n";
+    std::array<std::uint64_t, 2> overlapping{30, 32};
+    std::array<bool, 2> both_active{true, true};
+    const auto overlap = analyze_warp_access(overlapping, both_active, 4, 32);
+    require(overlap.requested_bytes == 8, "overlapping lanes retain requested byte count");
+    require(overlap.unique_requested_bytes == 6, "overlapping accesses count each byte once");
+    require(overlap.sectors_touched == 2, "overlapping unaligned accesses touch two sectors");
+
+    std::array<bool, 2> no_active_lanes{false, false};
+    const auto empty = analyze_warp_access(overlapping, no_active_lanes, 4, 32);
+    require(empty.active_lanes == 0, "empty mask has no active lanes");
+    require(empty.sectors_touched == 0, "empty mask touches no sectors");
+    require(empty.transaction_efficiency == 0.0, "empty mask has zero efficiency");
+
+    rejected = false;
+    std::array<bool, 1> mismatched_mask{true};
+    try {
+        (void)analyze_warp_access(overlapping, mismatched_mask, 4, 32);
+    } catch (const std::invalid_argument&) { rejected = true; }
+    require(rejected, "mismatched lane arrays must be rejected");
+
+    std::cout << "memory model tests passed\\n";
 }

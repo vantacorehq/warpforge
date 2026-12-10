@@ -51,3 +51,20 @@ jobs:
           Write-Output $divergence
           if ($shared -notmatch '"max_conflict_degree":32') { throw "Shared-memory conflict model smoke test failed" }
           if ($divergence -notmatch '"distinct_paths":2') { throw "Divergence model smoke test failed" }
+
+  sanitizers:
+    name: Address and undefined behavior sanitizers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure instrumented build
+        run: >-
+          cmake -S . -B build-sanitized
+          -DWARPFORGE_ENABLE_CUDA=OFF
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+      - name: Build
+        run: cmake --build build-sanitized --parallel
+      - name: Test
+        run: ctest --test-dir build-sanitized --output-on-failure
