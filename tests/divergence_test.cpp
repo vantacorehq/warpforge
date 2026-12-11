@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <map>
 #include <stdexcept>
 
 void require(bool condition, const char* message) {
