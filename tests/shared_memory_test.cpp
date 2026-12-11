@@ -1,5 +1,6 @@
 #include "warpforge/shared_memory.hpp"
 
+#include <algorithm>
 #include <array>
 #include <iostream>
 #include <map>
