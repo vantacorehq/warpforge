@@ -93,7 +93,7 @@ int main() {
 
     // Deterministic property checks against a byte-by-byte reference model.
     std::uint64_t random_state = 0x9e3779b97f4a7c15ULL;
-    const auto next_random = [&random_state]() mutable {
+    const auto next_random = [&random_state]() {
         random_state = random_state * 6364136223846793005ULL + 1442695040888963407ULL;
         return random_state;
     };
