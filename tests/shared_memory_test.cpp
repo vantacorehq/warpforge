@@ -2,6 +2,8 @@
 
 #include <array>
 #include <iostream>
+#include <map>
+#include <set>
 #include <stdexcept>
 
 void require(bool condition, const char* message) {

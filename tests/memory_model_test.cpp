@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <set>
+#include <vector>
 #include <stdexcept>
 
 using warpforge::analyze_warp_access;
@@ -87,6 +89,42 @@ int main() {
         (void)analyze_warp_access(overlapping, mismatched_mask, 4, 32);
     } catch (const std::invalid_argument&) { rejected = true; }
     require(rejected, "mismatched lane arrays must be rejected");
+
+
+    // Deterministic property checks against a byte-by-byte reference model.
+    std::uint64_t random_state = 0x9e3779b97f4a7c15ULL;
+    const auto next_random = [&random_state]() mutable {
+        random_state = random_state * 6364136223846793005ULL + 1442695040888963407ULL;
+        return random_state;
+    };
+    for (std::size_t trial = 0; trial < 2'000; ++trial) {
+        const std::size_t lanes = static_cast<std::size_t>(next_random() % 16) + 1;
+        const std::size_t width = static_cast<std::size_t>(next_random() % 8) + 1;
+        const std::size_t sector = static_cast<std::size_t>(next_random() % 64) + 1;
+        std::array<std::uint64_t, 16> addresses{};
+        std::array<bool, 16> mask{};
+        std::set<std::uint64_t> reference_bytes;
+        std::set<std::uint64_t> reference_sectors;
+        std::size_t requested = 0;
+        for (std::size_t lane = 0; lane < lanes; ++lane) {
+            addresses[lane] = next_random() % 512;
+            mask[lane] = (next_random() & 3U) != 0;
+            if (!mask[lane]) continue;
+            requested += width;
+            for (std::size_t byte = 0; byte < width; ++byte) {
+                const auto address = addresses[lane] + byte;
+                reference_bytes.insert(address);
+                reference_sectors.insert(address / sector);
+            }
+        }
+        const auto actual = analyze_warp_access(
+            std::span<const std::uint64_t>(addresses.data(), lanes),
+            std::span<const bool>(mask.data(), lanes), width, sector);
+        require(actual.requested_bytes == requested, "property requested bytes");
+        require(actual.unique_requested_bytes == reference_bytes.size(), "property unique bytes");
+        require(actual.sectors_touched == reference_sectors.size(), "property sector count");
+        require(actual.transferred_bytes == reference_sectors.size() * sector, "property transferred bytes");
+    }
 
     std::cout << "memory model tests passed\\n";
 }
