@@ -60,6 +60,22 @@ jobs:
           if ($shared -notmatch '"max_conflict_degree":32') { throw "Shared-memory conflict model smoke test failed" }
           if ($divergence -notmatch '"distinct_paths":2') { throw "Divergence model smoke test failed" }
 
+  cuda-compile:
+    name: CUDA toolkit / compile-only validation
+    runs-on: ubuntu-24.04
+    container:
+      image: nvidia/cuda:12.6.3-devel-ubuntu24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install --yes cmake g++
+      - name: Configure CUDA-enabled build
+        run: cmake -S . -B build-cuda -DWARPFORGE_ENABLE_CUDA=ON -DWARPFORGE_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release
+      - name: Compile CUDA benchmark
+        run: cmake --build build-cuda --target warpforge_cuda_bench --parallel
+
   sanitizers:
     name: Address and undefined behavior sanitizers
     runs-on: ubuntu-latest
