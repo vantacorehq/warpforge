@@ -4,7 +4,9 @@
 
 #include <charconv>
 #include <cstdint>
+#include <iomanip>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -87,6 +89,8 @@ int main(int argc, char** argv) {
         for (std::size_t lane = 0; lane < options.lanes; ++lane) active[lane] = lane < active_lanes;
         const std::span<const bool> mask(active.get(), options.lanes);
 
+        // Keep JSON floating-point metrics round-trippable for downstream tools.
+        std::cout << std::setprecision(std::numeric_limits<double>::max_digits10);
         if (command == "analyze") {
             const auto metrics = warpforge::analyze_warp_access(
                 addresses, mask, options.width, options.sector);
