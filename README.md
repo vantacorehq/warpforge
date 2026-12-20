@@ -1,5 +1,9 @@
 # warpforge
 
+
+<p align="center">
+  <img src="docs/architecture.svg" alt="GPU memory analysis" width="100%">
+</p>
 **CUDA C++ memory-access analysis and kernel benchmarking.**
 
 Warpforge combines portable warp-level models with executable CUDA microbenchmarks. It quantifies how lane address patterns map to global-memory sectors and shared-memory banks, analyzes branch-path divergence, and measures real kernel latency on an available NVIDIA GPU.
