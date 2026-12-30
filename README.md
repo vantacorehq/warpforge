@@ -72,7 +72,7 @@ CMake adds the CUDA target only when it detects a CUDA compiler and the CUDA Too
 
 ## CUDA benchmark
 
-`warpforge_cuda_bench [element_count]` runs validated copy and 8x-strided gather kernels. It emits one JSON record per kernel to stdout and device metadata to stderr. Effective bandwidth counts logical bytes read and written by each operation. Results describe the current device and run configuration; they are not portable performance claims.
+`warpforge_cuda_bench [element_count]` runs validated copy and 8x-strided gather kernels. Each kernel is measured over 21 event-timed samples (20 launches per sample) and emits p50/p99 latency and effective bandwidth. It emits one JSON record per kernel to stdout and device metadata to stderr. Effective bandwidth counts logical bytes read and written by each operation. Results describe the current device and run configuration; they are not portable performance claims.
 
 ## Layout
 
