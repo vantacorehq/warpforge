@@ -1,5 +1,6 @@
 #include <cuda_runtime.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cmath>
 #include <limits>
@@ -58,18 +59,29 @@ struct EventPair {
     }
 };
 
+struct Timing {
+    double p50_ms{};
+    double p99_ms{};
+};
+
 template <typename Launch>
-double measure_ms(Launch&& launch, int repetitions = 20) {
+Timing measure_ms(Launch&& launch, int repetitions = 20, int samples = 21) {
     EventPair events;
     for (int i = 0; i < 5; ++i) launch();
     check(cudaDeviceSynchronize(), "warmup synchronize");
-    check(cudaEventRecord(events.start), "record start");
-    for (int i = 0; i < repetitions; ++i) launch();
-    check(cudaEventRecord(events.stop), "record stop");
-    check(cudaEventSynchronize(events.stop), "synchronize stop");
-    float elapsed{};
-    check(cudaEventElapsedTime(&elapsed, events.start, events.stop), "elapsed time");
-    return static_cast<double>(elapsed) / repetitions;
+    std::vector<double> timings;
+    timings.reserve(static_cast<std::size_t>(samples));
+    for (int sample = 0; sample < samples; ++sample) {
+        check(cudaEventRecord(events.start), "record start");
+        for (int i = 0; i < repetitions; ++i) launch();
+        check(cudaEventRecord(events.stop), "record stop");
+        check(cudaEventSynchronize(events.stop), "synchronize stop");
+        float elapsed{};
+        check(cudaEventElapsedTime(&elapsed, events.start, events.stop), "elapsed time");
+        timings.push_back(static_cast<double>(elapsed) / repetitions);
+    }
+    std::sort(timings.begin(), timings.end());
+    return Timing{timings[timings.size() / 2], timings.back()};
 }
 
 void validate(const std::vector<float>& actual, const std::vector<float>& expected) {
@@ -80,14 +92,19 @@ void validate(const std::vector<float>& actual, const std::vector<float>& expect
     }
 }
 
-void report(const char* name, double milliseconds, std::size_t bytes) {
-    if (!std::isfinite(milliseconds) || milliseconds <= 0.0) {
+void report(const char* name, Timing timing, std::size_t bytes) {
+    if (!std::isfinite(timing.p50_ms) || !std::isfinite(timing.p99_ms)
+        || timing.p50_ms <= 0.0 || timing.p99_ms <= 0.0) {
         throw std::runtime_error("CUDA event timer returned a non-positive or non-finite duration");
     }
-    const double seconds = milliseconds / 1000.0;
-    const double gib_per_second = static_cast<double>(bytes) / seconds / (1024.0 * 1024.0 * 1024.0);
+    const double p50_seconds = timing.p50_ms / 1000.0;
+    const double p99_seconds = timing.p99_ms / 1000.0;
+    const double p50_gib_per_second = static_cast<double>(bytes) / p50_seconds / (1024.0 * 1024.0 * 1024.0);
+    const double p99_gib_per_second = static_cast<double>(bytes) / p99_seconds / (1024.0 * 1024.0 * 1024.0);
     std::cout << "{\"kernel\":\"" << name << "\",\"milliseconds\":"
-              << milliseconds << ",\"effective_GiB_s\":" << gib_per_second << "}\n";
+              << timing.p50_ms << ",\"milliseconds_p99\":" << timing.p99_ms
+              << ",\"effective_GiB_s\":" << p50_gib_per_second
+              << ",\"effective_GiB_s_p99\":" << p99_gib_per_second << "}\n";
 }
 
 } // namespace
