@@ -126,5 +126,5 @@ int main() {
         require(actual.transferred_bytes == reference_sectors.size() * sector, "property transferred bytes");
     }
 
-    std::cout << "memory model tests passed\\n";
+    std::cout << "memory model tests passed\n";
 }
