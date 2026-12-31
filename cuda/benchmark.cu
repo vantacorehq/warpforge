@@ -136,7 +136,7 @@ int main(int argc, char** argv) {
 
         constexpr unsigned threads = 256;
         const unsigned blocks = static_cast<unsigned>((count + threads - 1) / threads);
-        const double copy_ms = measure_ms([&] {
+        const Timing copy_ms = measure_ms([&] {
             copy_kernel<<<blocks, threads>>>(input.pointer, output.pointer, count);
             check(cudaGetLastError(), "copy kernel launch");
         });
@@ -149,7 +149,7 @@ int main(int argc, char** argv) {
         std::vector<float> gather_expected(gather_count), gather_output(gather_count);
         for (std::size_t i = 0; i < gather_count; ++i) gather_expected[i] = host_input[i * stride];
         const auto gather_blocks = static_cast<unsigned>((gather_count + threads - 1) / threads);
-        const double gather_ms = measure_ms([&] {
+        const Timing gather_ms = measure_ms([&] {
             strided_gather_kernel<<<gather_blocks, threads>>>(input.pointer, output.pointer, gather_count, stride);
             check(cudaGetLastError(), "gather kernel launch");
         });
