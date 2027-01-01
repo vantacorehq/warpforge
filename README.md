@@ -1,5 +1,6 @@
 # warpforge
 
+[![CI](https://github.com/vantacorehq/warpforge/actions/workflows/ci.yml/badge.svg)](https://github.com/vantacorehq/warpforge/actions/workflows/ci.yml) ![CUDA C++](https://img.shields.io/badge/CUDA-C%2B%2B-76B900?logo=nvidia&logoColor=white) ![License: MIT](https://img.shields.io/badge/License-MIT-8A7BDA)
 
 <p align="center">
   <img src="docs/architecture.svg" alt="GPU memory analysis" width="100%">
