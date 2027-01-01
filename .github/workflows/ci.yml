@@ -16,7 +16,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Configure
         run: cmake -S . -B build -DWARPFORGE_ENABLE_CUDA=OFF -DCMAKE_BUILD_TYPE=Release
       - name: Build
@@ -64,7 +64,7 @@ jobs:
     name: CUDA toolkit / compile-only validation
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Configure and compile CUDA target
         run: |
           docker run --rm \
@@ -82,7 +82,7 @@ jobs:
     name: Address and undefined behavior sanitizers
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Configure instrumented build
         run: >-
           cmake -S . -B build-sanitized
